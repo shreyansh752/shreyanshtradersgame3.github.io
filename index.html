@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shreyansh Traders — Maze Escape</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+body { margin:0; font-family: Arial,sans-serif; background: linear-gradient(to bottom, #e0f7fa, #ffffff); overflow:hidden; }
+#header { position:fixed; top:10px; width:100%; text-align:center; font-size:28px; font-weight:bold; color:#333; text-shadow:1px 1px 2px #fff; z-index:20; }
+#score { position:fixed; top:60px; left:10px; font-size:18px; font-weight:bold; color:#222; z-index:20; }
+#timer { position:fixed; top:90px; left:10px; font-size:18px; font-weight:bold; color:#222; z-index:20; }
+#footer { position:fixed; bottom:10px; width:100%; text-align:center; font-size:20px; font-weight:bold; color:#444; text-shadow:1px 1px 2px #fff; z-index:20; }
+#howToPlay { position:fixed; top:130px; left:50%; transform:translateX(-50%); padding:15px 25px; font-size:22px; background:#2c3f63; color:#fff; border-radius:10px; text-align:center; cursor:pointer; z-index:20; }
+#instructions { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.97); color:#000; padding:20px; display:none; overflow-y:auto; font-size:18px; z-index:30; box-sizing:border-box; }
+canvas { display:block; background:#f5f9ff; touch-action:none; margin-top:0; }
+.arrow { position:fixed; width:60px; height:60px; background:rgba(44,63,99,0.8); color:#fff; font-size:30px; font-weight:bold; text-align:center; line-height:60px; border-radius:50%; z-index:25; user-select:none; }
+#up { bottom:120px; left:50%; transform:translateX(-50%); }
+#down { bottom:20px; left:50%; transform:translateX(-50%); }
+#left { bottom:70px; left:80px; }
+#right { bottom:70px; right:80px; }
+</style>
+</head>
+<body>
+<div id="header">Shreyansh Traders</div>
+<div id="score">Score: 0</div>
+<div id="timer">Time: 60s</div>
+<div id="footer">क्वालिटी है तो चाहत है ✅</div>
+<div id="howToPlay">How to Play</div>
+<div id="instructions">
+<strong>कैसे खेलें:</strong><br><br>
+1. स्क्रीन के arrow buttons दबाकर खिलाड़ी को move करें।<br>
+2. Maze में gold keys collect करें।<br>
+3. सभी keys लेने के बाद exit (green block) तक पहुँचें।<br>
+4. दी गई समय सीमा में level complete करें।<br>
+5. Walls और obstacles को टकराए बिना avoid करें।<br>
+6. Score बढ़ाने के लिए सभी keys collect करें।<br><br>
+✅ मज़ा लें और अपने दिमाग़ का उपयोग करें!<br><br>
+<button id="closeInstructions" style="padding:10px 20px; font-size:18px; background:#2c3f63; color:#fff; border:none; border-radius:8px; cursor:pointer;">Close</button>
+</div>
+<canvas id="gameCanvas"></canvas>
+<div id="up" class="arrow">↑</div>
+<div id="down" class="arrow">↓</div>
+<div id="left" class="arrow">←</div>
+<div id="right" class="arrow">→</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let width = window.innerWidth;
+let height = window.innerHeight;
+canvas.width = width;
+canvas.height = height;
+
+const gridSize = Math.floor(Math.min(width,height)/12);
+let rows = Math.floor(height / gridSize);
+let cols = Math.floor(width / gridSize);
+
+let player = {x:0, y:0, color:'blue'};
+let exit = {x:cols-1, y:rows-1, color:'green'};
+let walls = [];
+let keys = [];
+let score = 0;
+let timeLeft = 60;
+
+const scoreEl = document.getElementById("score");
+const timerEl = document.getElementById("timer");
+
+function createMaze() {
+  walls = [];
+  for(let i=0;i<rows;i++){
+    for(let j=0;j<cols;j++){
+      if(Math.random()<0.2 && !(i===0 && j===0) && !(i===exit.y && j===exit.x)){
+        walls.push({x:j, y:i});
+      }
+    }
+  }
+  keys = [];
+  for(let k=0;k<5;k++){
+    let keyX = Math.floor(Math.random()*cols);
+    let keyY = Math.floor(Math.random()*rows);
+    if(!walls.find(w=>w.x===keyX && w.y===keyY) && !(keyX===player.x && keyY===player.y) && !(keyX===exit.x && keyY===exit.y)){
+      keys.push({x:keyX, y:keyY, collected:false});
+    }
+  }
+}
+
+createMaze();
+
+function draw() {
+  ctx.clearRect(0,0,width,height);
+  walls.forEach(w=>{ctx.fillStyle='gray'; ctx.fillRect(w.x*gridSize, w.y*gridSize, gridSize, gridSize);});
+  keys.forEach(k=>{if(!k.collected){ctx.fillStyle='gold'; ctx.fillRect(k.x*gridSize+gridSize*0.2, k.y*gridSize+gridSize*0.2, gridSize*0.6, gridSize*0.6);}});
+  ctx.fillStyle = exit.color; ctx.fillRect(exit.x*gridSize, exit.y*gridSize, gridSize, gridSize);
+  ctx.fillStyle = player.color; ctx.fillRect(player.x*gridSize+gridSize*0.1, player.y*gridSize+gridSize*0.1, gridSize*0.8, gridSize*0.8);
+}
+
+function isWall(x,y){ return walls.find(w=>w.x===x && w.y===y); }
+function isKey(x,y){ return keys.find(k=>k.x===x && k.y===y && !k.collected); }
+
+function movePlayer(dx,dy){
+  let newX = player.x + dx;
+  let newY = player.y + dy;
+  if(newX>=0 && newX<cols && newY>=0 && newY<rows && !isWall(newX,newY)){
+    player.x = newX; player.y = newY;
+    let key = isKey(newX,newY);
+    if(key){ key.collected=true; score+=10; scoreEl.innerText="Score: "+score; }
+    if(player.x===exit.x && player.y===exit.y && keys.every(k=>k.collected)){
+      alert("🎉 Level Complete! Score: "+score);
+      player.x=0; player.y=0; score=0; createMaze();
+    }
+  }
+}
+
+// Smooth continuous movement using requestAnimationFrame
+let moveDir = null;
+function stepMove(){
+  if(moveDir==='up') movePlayer(0,-1);
+  if(moveDir==='down') movePlayer(0,1);
+  if(moveDir==='left') movePlayer(-1,0);
+  if(moveDir==='right') movePlayer(1,0);
+  requestAnimationFrame(stepMove);
+}
+stepMove(); // start loop
+
+// Arrow buttons
+['up','down','left','right'].forEach(dir=>{
+  const el = document.getElementById(dir);
+  el.addEventListener('touchstart',()=>{ moveDir=dir; });
+  el.addEventListener('touchend', ()=>{ moveDir=null; });
+  el.addEventListener('mousedown',()=>{ moveDir=dir; });
+  el.addEventListener('mouseup', ()=>{ moveDir=null; });
+  el.addEventListener('mouseleave', ()=>{ moveDir=null; });
+});
+
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowUp') movePlayer(0,-1);
+  if(e.key==='ArrowDown') movePlayer(0,1);
+  if(e.key==='ArrowLeft') movePlayer(-1,0);
+  if(e.key==='ArrowRight') movePlayer(1,0);
+});
+
+// Timer
+function updateTimer(){
+  timeLeft--;
+  timerEl.innerText = "Time: "+timeLeft+"s";
+  if(timeLeft<=0){
+    alert("⏰ Time Over! Score: "+score);
+    timeLeft=60; score=0; player.x=0; player.y=0; createMaze();
+  }
+}
+setInterval(updateTimer,1000);
+
+function gameLoop(){ draw(); requestAnimationFrame(gameLoop);}
+gameLoop();
+
+window.addEventListener("resize",()=>{
+  width = window.innerWidth; height = window.innerHeight;
+  canvas.width = width; canvas.height = height;
+  rows = Math.floor(height/gridSize); cols = Math.floor(width/gridSize);
+  createMaze();
+});
+
+// How to Play toggle
+const howBtn = document.getElementById("howToPlay");
+const instr = document.getElementById("instructions");
+const closeBtn = document.getElementById("closeInstructions");
+howBtn.addEventListener('click', ()=>{ instr.style.display='block'; });
+closeBtn.addEventListener('click', ()=>{ instr.style.display='none'; });
+</script>
+</body>
+</html>
